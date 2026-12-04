@@ -36,7 +36,7 @@ Write-Host 'Registered the "Subatonik" startup task.' -ForegroundColor Green
 $fw = "New-NetFirewallRule -DisplayName 'Subatonik' -Direction Inbound -Protocol TCP -LocalPort 8080,8443 -Profile Private -Action Allow"
 try { Start-Process powershell -Verb RunAs -Wait -ArgumentList "-NoProfile -Command `"Remove-NetFirewallRule -DisplayName 'Subatonik' -ErrorAction SilentlyContinue; $fw`"" ; Write-Host 'Firewall rule added (private networks only).' -ForegroundColor Green }
 catch { Write-Host 'Skipped the firewall rule. Other devices may not connect until ports 8080/8443 are allowed.' -ForegroundColor Yellow }
-Write-Host 'Make sure your Wi-Fi is set to "Private" in Windows network settings.'
+Write-Host 'Make sure your network connection (Ethernet or Wi-Fi) is set to "Private": Settings > Network & internet > Ethernet or Wi-Fi > Network profile type.'
 
 # 6. Launch now
 & "$PSScriptRoot\start.ps1" -Wake
