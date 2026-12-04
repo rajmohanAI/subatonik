@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="glass">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1320" />
+  <title>Subatonik</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><i class="glow g1"></i><i class="glow g2"></i><i class="grid"></i></div>
+
+  <header class="topbar">
+    <button class="icon-btn only-mobile" id="menuBtn" aria-label="Open project list" data-icon="menu"></button>
+    <a class="brand" href="#/" aria-label="Subatonik overview">
+      <svg viewBox="0 0 32 32" class="brand-mark" aria-hidden="true"><circle cx="16" cy="16" r="13" /><circle cx="16" cy="16" r="5" /><path d="M16 3v6M16 23v6M3 16h6M23 16h6" /></svg>
+      <span>subatonik</span>
+    </a>
+    <form class="command" id="commandForm" role="search">
+      <span data-icon="terminal" aria-hidden="true"></span>
+      <input id="commandInput" autocomplete="off" placeholder="Type a command, e.g. “add task invoice review to Saarm, high, due tomorrow”" aria-label="Command" />
+      <kbd>/</kbd>
+    </form>
+    <div class="top-actions">
+      <span class="sync-chip" id="syncChip" title="Google Sheets sync"><i></i><span>…</span></span>
+      <span class="clock" id="clock"></span>
+      <button class="icon-btn" id="alertsBtn" aria-label="Alerts" data-icon="bell"><b class="badge" id="unreadBadge" hidden></b></button>
+      <button class="icon-btn" id="themeBtn" aria-label="Change theme" data-icon="palette"></button>
+      <button class="mic" id="micBtn" aria-label="Talk to Subatonik" aria-pressed="false"><span data-icon="mic"></span></button>
+    </div>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <nav class="nav">
+      <a href="#/" data-nav="overview"><span data-icon="core"></span>Overview</a>
+      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span>Alerts &amp; rules</a>
+    </nav>
+    <div class="side-head">
+      <h2>Projects</h2>
+      <button class="icon-btn sm" id="addProjectBtn" aria-label="Add project" data-icon="plus"></button>
+    </div>
+    <input class="filter" id="projectFilter" placeholder="Filter projects" aria-label="Filter projects" />
+    <div id="projectNav" class="project-nav"></div>
+  </aside>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <div class="voice-hud" id="voiceHud" hidden>
+    <div class="wave"><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="voiceText">Listening…</p>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <dialog id="modal" class="modal"></dialog>
+
+  <div class="boot" id="boot" hidden>
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="80" /><circle cx="100" cy="100" r="60" /><circle cx="100" cy="100" r="40" /></svg>
+    <p>subatonik</p>
+    <small id="bootLine">initialising</small>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

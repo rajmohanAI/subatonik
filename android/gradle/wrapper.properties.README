@@ -1,0 +1,2 @@
+The CI workflow uses gradle/actions/setup-gradle with Gradle 8.7, so no wrapper jar is committed.
+In Android Studio: File > Open this "android" folder; it will offer to create the wrapper.

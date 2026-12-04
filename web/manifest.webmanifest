@@ -1,0 +1,3 @@
+{ "name": "Subatonik", "short_name": "Subatonik", "start_url": "/", "display": "standalone",
+  "background_color": "#0b111c", "theme_color": "#0d1320",
+  "icons": [{ "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

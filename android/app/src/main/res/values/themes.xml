@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Subatonik" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#D08A4E</item>
+        <item name="colorSecondary">#3FBFA8</item>
+        <item name="android:windowBackground">#0B111C</item>
+        <item name="android:statusBarColor">#0B111C</item>
+        <item name="android:navigationBarColor">#0B111C</item>
+    </style>
+</resources>

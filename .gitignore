@@ -1,0 +1,9 @@
+node_modules/
+server/.env
+server/data/
+server/credentials/
+android/**/build/
+android/.gradle/
+android/local.properties
+*.apk
+.DS_Store
