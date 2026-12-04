@@ -32,7 +32,7 @@ function state() {
     tasks: store.db.tasks.map((t) => ({ ...enrich(t, now), snoozedUntil: store.db.snoozes?.[t.id] || null })),
     rules: store.db.rules, settings: store.db.settings, sync: syncState, agenda: agenda(now),
     alerts: store.db.alerts.slice(0, 60), unread: store.db.alerts.filter((a) => !a.read).length,
-    server: { hostname: os.hostname(), addresses: lanAddresses(), port: config.port, httpsPort: config.httpsPort, time: now.toISOString() },
+    server: { hostname: os.hostname(), addresses: lanAddresses(), port: config.port, httpsPort: config.httpsPort, sheetId: config.sheetId, time: now.toISOString() },
   };
 }
 const ok = (res, v) => (v ? res.json(v) : res.status(404).json({ error: 'Not found' }));

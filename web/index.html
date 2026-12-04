@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0d1320" />
+  <meta name="theme-color" content="#06100f" />
   <title>Subatonik</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body>
@@ -17,35 +17,47 @@
 
   <header class="topbar">
     <button class="icon-btn only-mobile" id="menuBtn" aria-label="Open project list" data-icon="menu"></button>
-    <a class="brand" href="#/" aria-label="Subatonik overview">
-      <svg viewBox="0 0 32 32" class="brand-mark" aria-hidden="true"><circle cx="16" cy="16" r="13" /><circle cx="16" cy="16" r="5" /><path d="M16 3v6M16 23v6M3 16h6M23 16h6" /></svg>
-      <span>subatonik</span>
-    </a>
     <form class="command" id="commandForm" role="search">
       <span data-icon="terminal" aria-hidden="true"></span>
       <input id="commandInput" autocomplete="off" placeholder="Type a command, e.g. “add task invoice review to Saarm, high, due tomorrow”" aria-label="Command" />
       <kbd>/</kbd>
     </form>
     <div class="top-actions">
-      <span class="sync-chip" id="syncChip" title="Google Sheets sync"><i></i><span>…</span></span>
-      <span class="clock" id="clock"></span>
+      <span class="clock" id="clock"><i class="live"></i><span></span></span>
       <button class="icon-btn" id="alertsBtn" aria-label="Alerts" data-icon="bell"><b class="badge" id="unreadBadge" hidden></b></button>
       <button class="icon-btn" id="themeBtn" aria-label="Change theme" data-icon="palette"></button>
-      <button class="mic" id="micBtn" aria-label="Talk to Subatonik" aria-pressed="false"><span data-icon="mic"></span></button>
+      <button class="mic" id="micBtn" aria-label="Talk to Subatonik" aria-pressed="false"><span data-icon="spark"></span></button>
+      <span class="avatar" id="avatar" title="You">R</span>
     </div>
   </header>
 
   <aside class="sidebar" id="sidebar">
+    <div class="side-top">
+      <a class="brand" href="#/" aria-label="Subatonik overview">
+        <svg viewBox="0 0 32 32" class="brand-mark" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" /><circle cx="16" cy="16" r="7.5" /><circle cx="16" cy="16" r="2.6" /></svg>
+        <span>subatonik</span>
+      </a>
+    </div>
+    <div class="workspace"><span data-icon="core" class="ws-icon"></span><div><b>Wefton Copper</b><small id="wsMeta">Projects</small></div></div>
+    <div class="side-label">Main</div>
     <nav class="nav">
-      <a href="#/" data-nav="overview"><span data-icon="core"></span>Overview</a>
-      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span>Alerts &amp; rules</a>
+      <a href="#/" data-nav="overview"><span data-icon="grid"></span>Overview</a>
+      <a href="#/v/attention" data-nav="v/attention"><span data-icon="queue"></span>Needs attention<b class="count hot" id="navAttention"></b></a>
+      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span>Alerts &amp; rules<b class="count" id="navUnread"></b></a>
     </nav>
+    <div class="side-label">Saved views</div>
+    <nav class="nav views" id="savedViews"></nav>
     <div class="side-head">
-      <h2>Projects</h2>
-      <button class="icon-btn sm" id="addProjectBtn" aria-label="Add project" data-icon="plus"></button>
+      <div class="side-label">Projects</div>
+      <button class="icon-btn xs" id="addProjectBtn" aria-label="Add project" data-icon="plus"></button>
     </div>
     <input class="filter" id="projectFilter" placeholder="Filter projects" aria-label="Filter projects" />
     <div id="projectNav" class="project-nav"></div>
+    <div class="sync-card" id="syncCard">
+      <div class="sync-row"><span class="sync-dot"></span><b id="syncTitle">Sheets</b><small id="syncAgo"></small></div>
+      <div class="sync-bars"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="sync-row"><small id="syncNote">Local only</small><a id="sheetLink" target="_blank" rel="noopener">Open sheet</a></div>
+    </div>
   </aside>
 
   <main id="view" class="view" tabindex="-1"></main>

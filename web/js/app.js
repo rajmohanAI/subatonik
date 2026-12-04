@@ -10,12 +10,12 @@ const FREQS = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'One-time'];
 const SEVS = ['Critical', 'High', 'Medium', 'Low'];
 const STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done'];
 const THEMES = [
-  ['glass', 'Glassmorphism', 'linear-gradient(135deg,#1b2436,#0b111c), radial-gradient(circle at 70% 20%,#d08a4e66,transparent 60%)'],
-  ['minimal', 'Minimalism', 'linear-gradient(135deg,#ffffff,#eef1f5)'],
+  ['glass', 'Glassmorphism', 'radial-gradient(circle at 50% 0%,#0f3b35,#050c0c 75%)'],
+  ['minimal', 'Minimalism', 'linear-gradient(135deg,#ffffff,#eef1f1)'],
   ['skeuo', 'Skeuomorphism', 'linear-gradient(180deg,#4a423c,#2a2623)'],
-  ['clay', 'Claymorphism', 'linear-gradient(135deg,#f1eefa,#d9d1f0)'],
-  ['flat', 'Flat design', 'linear-gradient(90deg,#263042 50%,#e8914f 50%)'],
-  ['material', 'Material design', 'linear-gradient(135deg,#ffe6d4,#fbf8f6)'],
+  ['clay', 'Claymorphism', 'linear-gradient(135deg,#eef4f5,#d2efe6)'],
+  ['flat', 'Flat design', 'linear-gradient(90deg,#182423 50%,#2fd6a6 50%)'],
+  ['material', 'Material design', 'linear-gradient(180deg,#dcecf3,#f7f5f2)'],
 ];
 const SEV_COLOR = { Critical: 'var(--crit)', High: 'var(--high)', Medium: 'var(--med)', Low: 'var(--low)' };
 const fmtDue = (iso) => { if (!iso) return '—'; const d = new Date(iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); };
@@ -42,24 +42,32 @@ function setTheme(t) {
 setTheme(store.get('sbk.theme', 'glass'));
 
 // ------------------------------------------------------------ router + render
-function route() { const h = location.hash.replace(/^#\/?/, ''); if (h.startsWith('p/')) return { view: 'project', id: h.slice(2) }; if (h === 'alerts') return { view: 'alerts' }; return { view: 'overview' }; }
+function route() { const h = location.hash.replace(/^#\/?/, ''); if (h.startsWith('p/')) return { view: 'project', id: h.slice(2) }; if (h === 'alerts') return { view: 'alerts' }; if (h.startsWith('v/')) return { view: 'saved', id: h.slice(2) }; return { view: 'overview' }; }
 let projectTab = 'All';
 function render() {
   if (!S) return;
   renderChrome(); renderSidebar();
   const r = route(); const v = $('#view');
-  v.innerHTML = r.view === 'project' ? projectView(r.id) : r.view === 'alerts' ? alertsView() : overviewView();
+  v.innerHTML = r.view === 'project' ? projectView(r.id) : r.view === 'alerts' ? alertsView() : r.view === 'saved' ? savedView(r.id) : overviewView();
   hydrateIcons(v);
-  if (r.view === 'overview') animateCore();
-  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r.view));
+  if (r.view === 'overview') { animateCore(); wireTrend(); }
+  const navKey = r.view === 'saved' ? `v/${r.id}` : r.view;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
 }
 window.addEventListener('hashchange', () => { projectTab = 'All'; document.body.classList.remove('nav-open'); render(); $('#view').scrollTop = 0; play('click'); });
 
 function renderChrome() {
-  const chip = $('#syncChip'); chip.dataset.s = S.sync.status;
-  chip.querySelector('span').textContent = S.sync.enabled ? (S.sync.status === 'error' ? 'Sync error' : S.sync.status === 'synced' ? 'Sheets synced' : 'Syncing') : 'Local only';
-  chip.title = S.sync.error || (S.sync.lastPull ? `Last pulled ${new Date(S.sync.lastPull).toLocaleTimeString()}` : S.sync.status);
+  const card = $('#syncCard'); card.dataset.s = S.sync.enabled ? S.sync.status : 'local';
+  $('#syncTitle').textContent = S.sync.enabled ? (S.sync.status === 'error' ? 'SYNC ERROR' : 'SHEETS SYNCED') : 'LOCAL ONLY';
+  $('#syncAgo').textContent = S.sync.lastPull ? ago(S.sync.lastPull) + ' ago' : '';
+  $('#syncNote').textContent = S.sync.error ? S.sync.error.slice(0, 40) : S.sync.enabled ? 'Two-way with Google Sheets' : 'Add the Google key to sync';
+  const link = $('#sheetLink'); link.hidden = !S.server.sheetId; if (S.server.sheetId) link.href = `https://docs.google.com/spreadsheets/d/${S.server.sheetId}/edit`;
   const b = $('#unreadBadge'); b.hidden = !S.unread; b.textContent = S.unread > 99 ? '99+' : S.unread;
+  $('#navUnread').textContent = S.unread || '';
+  $('#navAttention').textContent = (S.agenda.overdue.length + S.agenda.today.length) || '';
+  $('#wsMeta').textContent = `${S.projects.length} projects · ${S.tasks.length} tasks`;
+  $('#avatar').textContent = (S.settings.owner_name || 'R').trim()[0].toUpperCase();
+  $('#savedViews').innerHTML = SAVED_VIEWS.map(([id, label, c, fn]) => `<a href="#/v/${id}" data-nav="v/${id}" class="${location.hash === '#/v/' + id ? 'active' : ''}"><i class="vdot" style="background:${c}"></i>${label}<b class="count">${fn().length}</b></a>`).join('');
 }
 
 function renderSidebar() {
@@ -76,6 +84,231 @@ function renderSidebar() {
 }
 
 // ------------------------------------------------------------ overview
+let trendDays = Number(store.get('sbk.trend', '14'));
+let attnTab = 'attention';
+let insightDismissed = false;
+const DAY = 864e5;
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const hoursLeft = (iso) => (new Date(iso) - Date.now()) / 36e5;
+const clockText = (iso) => { if (!iso) return '—'; const h = hoursLeft(iso), a = Math.abs(h); const s = a >= 48 ? `${Math.round(a / 24)}d` : a >= 1 ? `${Math.round(a)}h` : `${Math.max(1, Math.round(a * 60))}m`; return h < 0 ? `−${s}` : s; };
+const statusClass = (t) => (t.overdue ? 'overdue' : t.status === 'In Progress' ? 'progress' : t.status === 'Blocked' ? 'blocked' : t.cycleDone || t.status === 'Done' ? 'done' : '');
+const statusText = (t) => (t.overdue ? 'Overdue' : t.cycleDone ? 'Done this cycle' : t.status);
+const openTasks = () => S.tasks.filter((t) => !t.cycleDone && t.status !== 'Done');
+function withProject(t) { const p = S.projects.find((x) => x.id === t.projectId) || {}; return { ...t, projectName: t.projectName || p.name, projectColor: t.projectColor || p.color }; }
+
+const SAVED_VIEWS = [
+  ['attention', 'Needs attention', 'var(--accent-2)', () => [...S.agenda.overdue, ...S.agenda.today]],
+  ['critical', 'Critical', 'var(--crit)', () => openTasks().filter((t) => t.severity === 'Critical')],
+  ['blocked', 'Blocked', 'var(--high)', () => openTasks().filter((t) => t.status === 'Blocked')],
+  ['week', 'Due this week', 'var(--low)', () => [...S.agenda.overdue, ...S.agenda.today, ...S.agenda.upcoming]],
+  ['daily', 'Daily routine', 'var(--accent)', () => S.tasks.filter((t) => t.frequency === 'Daily')],
+  ['weekly', 'Weekly', 'var(--accent)', () => S.tasks.filter((t) => t.frequency === 'Weekly')],
+  ['monthly', 'Monthly & quarterly', 'var(--accent)', () => S.tasks.filter((t) => t.frequency === 'Monthly' || t.frequency === 'Quarterly')],
+];
+
+function kpis() {
+  const open = openTasks(), a = S.agenda;
+  const total = S.projects.reduce((s, p) => s + p.progress.total, 0);
+  const overall = total ? Math.round(S.projects.reduce((s, p) => s + p.progress.percent * p.progress.total, 0) / total) : 0;
+  const weekAgo = Date.now() - 7 * DAY;
+  const doneWeek = S.tasks.filter((t) => t.lastDone && new Date(t.lastDone.replace(' ', 'T')) >= weekAgo).length;
+  const crit = open.filter((t) => t.severity === 'Critical').length;
+  const k = (icon_, label, value, pill) => `<div class="kpi"><span>${icon(icon_)}${label}</span><div><b class="num">${value}</b>${pill || ''}</div></div>`;
+  return `<section class="kpis">
+    ${k('layers', 'OPEN TASKS', open.length, crit ? `<span class="pill warn">${crit} critical</span>` : '<span class="pill neutral">0 critical</span>')}
+    ${k('clock', 'OVERDUE', a.overdue.length, a.overdue.length ? '<span class="pill bad">act now</span>' : '<span class="pill good">clear</span>')}
+    ${k('calendar', 'DUE TODAY', a.today.length, `<span class="pill neutral">+${a.upcoming.length} this week</span>`)}
+    ${k('check', 'DONE · 7 DAYS', doneWeek, doneWeek ? '<span class="pill good">↗ logged</span>' : '')}
+    ${k('gauge', 'OVERALL PROGRESS', `${overall}<small>%</small>`, `<span class="pill neutral">${S.projects.filter((p) => p.status === 'Active').length} active</span>`)}
+  </section>`;
+}
+
+function trendCard() {
+  const today = startOfDay(Date.now()), past = Math.floor(trendDays / 3);
+  const days = Array.from({ length: trendDays }, (_, i) => new Date(today.getTime() + (i - past) * DAY));
+  const key = (d) => startOfDay(d).getTime();
+  const due = {}, done = {};
+  for (const t of S.tasks) {
+    if (t.nextDue && !t.cycleDone && t.status !== 'Done') { const k = key(new Date(t.nextDue)); due[k] = (due[k] || 0) + 1; }
+    if (t.lastDone) { const k = key(new Date(t.lastDone.replace(' ', 'T'))); done[k] = (done[k] || 0) + 1; }
+  }
+  const series = days.map((d) => ({ d, due: due[key(d)] || 0, done: done[key(d)] || 0 }));
+  const sumDue = series.reduce((s, x) => s + x.due, 0), sumDone = series.reduce((s, x) => s + x.done, 0);
+  const W = 720, H = 190, padB = 22, max = Math.max(3, ...series.map((x) => x.due));
+  const cw = W / series.length, y = (v) => (H - padB) - (v / max) * (H - padB - 14);
+  const pts = (k) => series.map((x, i) => [i * cw + cw / 2, y(x[k])]);
+  const smooth = (p) => p.map(([x, yy], i) => { if (!i) return `M${x},${yy}`; const [px, py] = p[i - 1]; const mx = (px + x) / 2; return `C${mx},${py} ${mx},${yy} ${x},${yy}`; }).join(' ');
+  // line = cumulative workload still open (due so far minus completed), smoothed like the samples' wave
+  let run = 0; const cum = series.map((x) => (run = Math.max(0, run + x.due - x.done)));
+  const cmax = Math.max(max, ...cum); const cy2 = (v) => (H - padB) - (v / cmax) * (H - padB - 14);
+  const cumP = cum.map((v, i) => [i * cw + cw / 2, cy2(v)]);
+  const labelEvery = Math.ceil(series.length / 6);
+  const fmt = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).toUpperCase();
+  const ti = series.findIndex((x) => key(x.d) === today.getTime());
+  return `<section class="card panel trend">
+    <div class="card-head"><span class="ic">${icon('calendar')}</span><div><h2>Workload timeline</h2><small>BARS: DUE PER DAY · LINE: OPEN LOAD · ${trendDays} DAYS</small></div>
+      <div class="end seg">${[7, 14, 30].map((n) => `<button data-trend="${n}" aria-pressed="${n === trendDays}">${n}D</button>`).join('')}</div></div>
+    <div class="mini-stats"><div><span>DUE</span><b class="num">${sumDue}</b></div><div><span>COMPLETED</span><b class="num">${sumDone}</b></div>
+      <div><span>BACKLOG</span><b class="num ${S.agenda.overdue.length ? 'up' : ''}">${S.agenda.overdue.length ? '+' : ''}${S.agenda.overdue.length}</b></div></div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Tasks due and completed per day">
+      ${series.map((x, i) => `<rect class="col ${i === ti ? 'today' : ''}" x="${i * cw + cw * 0.18}" y="6" width="${cw * 0.64}" height="${H - padB - 6}" rx="${Math.min(10, cw * 0.3)}"/>`).join('')}
+      ${series.map((x, i) => (x.due ? `<rect class="colfill ${i === ti ? 'today' : ''}" x="${i * cw + cw * 0.18}" y="${y(x.due)}" width="${cw * 0.64}" height="${H - padB - y(x.due)}" rx="${Math.min(10, cw * 0.3)}"/>` : '')).join('')}
+      <path class="line" d="${smooth(cumP)}" vector-effect="non-scaling-stroke"/>
+      ${ti >= 0 ? `<circle class="dotp" cx="${cumP[ti][0]}" cy="${cumP[ti][1]}" r="4.5"/>` : ''}
+      ${series.map((x, i) => (i % labelEvery === 0 ? `<text class="axis" x="${i * cw + cw / 2}" y="${H - 4}" text-anchor="middle">${i === ti ? 'TODAY' : fmt(x.d)}</text>` : '')).join('')}
+      ${series.map((x, i) => `<rect class="hit" data-i="${i}" x="${i * cw}" y="0" width="${cw}" height="${H}"/>`).join('')}
+    </svg>
+    <div class="tip" hidden></div>
+    <script type="application/json" class="trend-data">${JSON.stringify(series.map((x, i) => ({ d: fmt(x.d), due: x.due, done: x.done, load: cum[i] })))}</script>
+  </section>`;
+}
+
+function gaugeCard() {
+  const open = openTasks().filter((t) => t.nextDue);
+  const onTime = open.length ? Math.round(open.filter((t) => !t.overdue).length / open.length * 100) : 100;
+  const n = 46, r = 118, cx = 140, cy = 140;
+  const ticks = Array.from({ length: n }, (_, i) => {
+    const a = Math.PI + (i / (n - 1)) * Math.PI, long = i % 5 === 0;
+    const r1 = long ? r - 22 : r - 16, x1 = cx + r1 * Math.cos(a), y1 = cy + r1 * Math.sin(a), x2 = cx + r * Math.cos(a), y2 = cy + r * Math.sin(a);
+    const on = i / (n - 1) * 100 <= onTime, target = Math.abs(i / (n - 1) * 100 - 90) < 1.2;
+    return `<line class="tk ${target ? 'target' : on ? 'on' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  }).join('');
+  const next = openTasks().filter((t) => t.nextDue && !t.overdue).sort((a, b) => new Date(a.nextDue) - new Date(b.nextDue))[0];
+  const within24 = openTasks().filter((t) => t.nextDue && !t.overdue && hoursLeft(t.nextDue) <= 24).length;
+  return `<section class="card panel">
+    <div class="card-head"><span class="ic">${icon('gauge')}</span><div><h2>On-time score</h2><small>OPEN TASKS NOT OVERDUE · TARGET 90%</small></div></div>
+    <div class="gauge-wrap">
+      <div class="gauge"><svg viewBox="0 0 280 178" aria-hidden="true">${ticks}</svg>
+        <div class="gauge-center"><b class="num">${onTime}<small>%</small></b><p>${open.length - S.agenda.overdue.length} of ${open.length} on track</p></div></div>
+      <div class="side-stat"><small>IF NOTHING MOVES</small>
+        <b class="num warn">${next ? clockText(next.nextDue) : '—'}</b><p>until the next deadline</p>
+        <b class="num">${within24}</b><p>task${within24 === 1 ? '' : 's'} fall due within 24 h</p>
+        ${next ? `<code>${esc(next.id)} · ${esc(next.title.slice(0, 22))}</code>` : '<code>nothing scheduled</code>'}</div>
+    </div></section>`;
+}
+
+function pipelineCard() {
+  const open = openTasks();
+  const cols = [
+    ['TO DO', open.filter((t) => t.status === 'Not Started' && !t.overdue).length, 'var(--muted)'],
+    ['ACTIVE', open.filter((t) => t.status === 'In Progress' && !t.overdue).length, 'var(--accent)'],
+    ['BLOCKED', open.filter((t) => t.status === 'Blocked' && !t.overdue).length, 'var(--high)'],
+    ['OVERDUE', S.agenda.overdue.length, 'var(--crit)'],
+    ['DONE', S.tasks.filter((t) => t.cycleDone || t.status === 'Done').length, 'var(--accent-2)'],
+  ];
+  const segs = 18, max = Math.max(1, ...cols.map((c) => c[1]));
+  return `<section class="card panel">
+    <div class="card-head"><span class="ic">${icon('layers')}</span><div><h2>Task pipeline</h2><small>${S.tasks.length} TASKS · BY STAGE</small></div></div>
+    <div class="pipe">${cols.map(([, v, c]) => { const on = v ? Math.max(1, Math.round(v / max * segs)) : 0; return `<div class="stack" style="--c:${c}">${Array.from({ length: segs }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`; }).join('')}</div>
+    <div class="pipe-labels">${cols.map(([l, v, c]) => `<div><span>${l}</span><b class="num" style="color:${l === 'OVERDUE' && v ? c : 'inherit'}">${v}</b></div>`).join('')}</div>
+  </section>`;
+}
+
+function attentionCard() {
+  const tabs = { attention: ['Needs attention', [...S.agenda.overdue, ...S.agenda.today]], today: ['Due today', S.agenda.today], week: ['This week', S.agenda.upcoming] };
+  const list = tabs[attnTab][1];
+  return `<section class="card panel">
+    <div class="card-head"><div class="tabs-inline" role="tablist" data-attn-tabs>${Object.entries(tabs).map(([k, [l, arr]]) => `<button role="tab" data-attn="${k}" aria-selected="${k === attnTab}">${l}<b>${arr.length}</b></button>`).join('')}</div></div>
+    ${list.length ? `<table class="attn"><thead><tr><th></th><th>TASK</th><th>STATUS</th><th style="text-align:right">CLOCK</th></tr></thead><tbody>
+      ${list.slice(0, 6).map((t) => `<tr>
+        <td style="width:30px"><button class="check" data-done="${t.id}" aria-label="Mark ${esc(t.title)} done">${icon('check')}</button></td>
+        <td><b class="title" data-edit="${t.id}">${esc(t.title)}</b><small class="proj-line"><i class="dot" style="background:${esc(t.projectColor)}"></i>${esc(t.projectName)} · ${esc(t.severity)}</small></td>
+        <td><span class="status ${statusClass(t)}">${statusText(t)}</span></td>
+        <td class="clock-cell ${t.overdue ? 'bad' : hoursLeft(t.nextDue) < 24 ? 'warn' : ''}">${clockText(t.nextDue)}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="foot"><span>Showing ${Math.min(6, list.length)} of ${list.length} · sorted by severity, then clock</span><a href="#/v/${attnTab === 'today' ? 'attention' : attnTab === 'week' ? 'week' : 'attention'}">Open queue ›</a></div>`
+    : `<p class="empty">${attnTab === 'week' ? 'Nothing else is due in the next 7 days.' : 'Nothing needs attention right now.'}</p>`}
+  </section>`;
+}
+
+function assistantCard() {
+  const a = S.agenda, urgent = [...a.overdue, ...a.today];
+  const top = urgent[0];
+  let insight, meta = '', lapse = '';
+  if (!S.tasks.length) insight = `${S.projects.length} projects are ready. Add your first tasks — try “add task launch lookbook to WeftonCopper, high, due Friday”.`;
+  else if (!urgent.length) insight = a.upcoming.length ? `You're clear today. ${a.upcoming.length} task${a.upcoming.length > 1 ? 's' : ''} fall due this week — next is “${a.upcoming[0].title}”.` : 'All clear. Nothing is due in the next 7 days.';
+  else {
+    const byProj = {}; for (const t of urgent) byProj[t.projectName] = (byProj[t.projectName] || 0) + 1;
+    const [pname, pc] = Object.entries(byProj).sort((x, y) => y[1] - x[1])[0];
+    insight = a.overdue.length
+      ? `${a.overdue.length} task${a.overdue.length > 1 ? 's are' : ' is'} overdue${pc > 1 ? `, ${pc} in ${pname}` : ''}. Start with “${top.title}”.`
+      : `${a.today.length} task${a.today.length > 1 ? 's' : ''} due today. Finish “${top.title}” before ${new Date(top.nextDue).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.`;
+    meta = `${icon('clock')} ${esc(top.projectName)} · ${esc(top.severity)}`;
+    const nextOpen = [...a.today, ...a.upcoming].sort((x, y) => new Date(x.nextDue) - new Date(y.nextDue))[0];
+    if (nextOpen) { const h = Math.max(0, hoursLeft(nextOpen.nextDue)); lapse = `<div class="lapse"><div><span>Next deadline in</span><span class="mono">${clockText(nextOpen.nextDue)}</span></div><div class="bar"><i style="width:${Math.max(4, 100 - Math.min(100, h / 24 * 100))}%"></i></div></div>`; }
+  }
+  return `<section class="card panel assistant">
+    <button class="orb" id="orbBtn" aria-label="Talk to Subatonik"></button>
+    <h3>Subatonik assistant</h3><span class="kicker">Live insight · say “Subatonik…”</span>
+    ${insightDismissed ? '<p class="insight">Insight dismissed. Ask me anything about your projects.</p>' : `<p class="insight">${esc(insight)}</p>${meta ? `<span class="meta">${meta}</span>` : ''}${lapse}`}
+    <div class="toolbar">${urgent.length && !insightDismissed ? `<a class="btn primary sm" href="#/v/attention">Review ${urgent.length} task${urgent.length > 1 ? 's' : ''}</a><button class="btn ghost sm" data-action="dismiss">Dismiss</button>` : '<button class="btn primary sm" data-action="briefing">Play briefing</button>'}</div>
+    <div class="chips">${['What’s overdue?', 'Briefing', 'How is Camoron going?'].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  </section>`;
+}
+
+function projectsCard() {
+  const total = S.projects.reduce((s, p) => s + p.progress.total, 0);
+  const overall = total ? Math.round(S.projects.reduce((s, p) => s + p.progress.percent * p.progress.total, 0) / total) : 0;
+  const sorted = [...S.projects].sort((a, b) => (b.progress.overdue - a.progress.overdue) || (b.progress.total - a.progress.total) || a.name.localeCompare(b.name));
+  return `<div class="row r3">
+    <section class="card panel"><div class="card-head"><span class="ic">${icon('core')}</span><div><h2>Portfolio core</h2><small>ONE ARC PER PROJECT · TAP TO OPEN</small></div></div>
+      <div class="core">${coreSvg()}<div class="core-center"><strong class="num">${overall}<small>%</small></strong><span>across ${total} task${total === 1 ? '' : 's'}</span></div></div></section>
+    <section class="card panel"><div class="card-head"><span class="ic">${icon('grid')}</span><div><h2>Projects</h2><small>${S.projects.length} PROJECTS · SORTED BY ATTENTION</small></div>
+      <div class="end"><button class="btn sm" data-action="add-project">${icon('plus')}Add project</button></div></div>
+      <div class="plist">${sorted.map((p) => `<div class="prow" data-open="${p.id}" tabindex="0" style="--pc:${esc(p.color)}">
+        <div><b><i class="dot" style="background:${esc(p.color)}"></i><span>${esc(p.name)}</span></b><small>${esc(p.category)}${p.progress.overdue ? ` · <span style="color:var(--crit)">${p.progress.overdue} overdue</span>` : ` · ${p.progress.done}/${p.progress.total}`}</small></div>
+        <div class="bar"><i style="width:${p.progress.percent}%"></i></div><em>${p.progress.percent}%</em></div>`).join('')}</div>
+    </section></div>`;
+}
+
+function overviewView() {
+  const a = S.agenda, need = a.overdue.length + a.today.length;
+  const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return `
+  <div class="page-head"><div><h1>Overview</h1><p>${greet}${S.settings.owner_name ? `, ${esc(S.settings.owner_name)}` : ''}. ${need ? `${need} task${need > 1 ? 's need' : ' needs'} attention today.` : 'Nothing needs attention today.'}</p></div>
+    <div class="toolbar"><select class="select" id="jumpProject" aria-label="Jump to project"><option value="">All projects</option>${S.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+      <button class="btn primary" data-action="quick-task">${icon('plus')}New task</button></div></div>
+  ${kpis()}
+  <div class="row r1">${trendCard()}${gaugeCard()}</div>
+  <div class="row r2">${pipelineCard()}${attentionCard()}${assistantCard()}</div>
+  ${projectsCard()}`;
+}
+function briefing() {
+  const a = S.agenda, name = S.settings.owner_name || '', h = new Date().getHours();
+  const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  if (!a.overdue.length && !a.today.length) return `${greet}${name ? `, ${name}` : ''}. Nothing is due today.`;
+  return `${greet}${name ? `, ${name}` : ''}. ${a.overdue.length} overdue, ${a.today.length} due today.`;
+}
+
+// generic task list (saved views)
+function savedView(id) {
+  const v = SAVED_VIEWS.find((x) => x[0] === id); if (!v) return overviewView();
+  const list = v[3]().map(withProject).sort((a, b) => (SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity)) || (new Date(a.nextDue || 8e15) - new Date(b.nextDue || 8e15)));
+  return `<div class="page-head"><div><h1>${v[1]}</h1><p>${list.length} task${list.length === 1 ? '' : 's'} across ${new Set(list.map((t) => t.projectId)).size} projects.</p></div></div>
+  <section class="tasks panel">${list.length ? `<table><thead><tr><th></th><th>TASK</th><th>PROJECT</th><th>SEVERITY</th><th>STATUS</th><th>OCCURRENCE</th><th>NEXT DUE</th><th style="text-align:right">CLOCK</th></tr></thead><tbody>
+    ${list.map((t) => `<tr class="${t.overdue ? 'overdue' : ''}">
+      <td style="width:30px"><button class="check ${t.cycleDone || t.status === 'Done' ? 'on' : ''}" data-done="${t.id}" aria-label="Mark done">${icon('check')}</button></td>
+      <td><b class="title" data-edit="${t.id}">${esc(t.title)}</b><small>${esc(t.id)}</small></td>
+      <td><a href="#/p/${t.projectId}" style="display:flex;align-items:center;gap:8px"><i class="dot" style="background:${esc(t.projectColor)}"></i>${esc(t.projectName)}</a></td>
+      <td><span class="sev ${t.severity}">${t.severity}</span></td>
+      <td><span class="status ${statusClass(t)}">${statusText(t)}</span></td>
+      <td>${esc(t.frequency)}</td><td class="num">${fmtDue(t.nextDue)}</td>
+      <td class="clock-cell ${t.overdue ? 'bad' : ''}">${t.cycleDone ? '✓' : clockText(t.nextDue)}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="empty" style="padding:24px 8px">No tasks in this view.</p>'}</section>`;
+}
+function wireTrend() {
+  const card = document.querySelector('.trend'); if (!card) return;
+  const data = JSON.parse(card.querySelector('.trend-data').textContent); const tip = card.querySelector('.tip');
+  card.querySelectorAll('.hit').forEach((h) => {
+    h.addEventListener('mouseenter', () => {
+      const x = data[+h.dataset.i]; const r = h.getBoundingClientRect(), c = card.getBoundingClientRect();
+      tip.innerHTML = `<b>${x.d}</b><div><span><i style="background:color-mix(in srgb,var(--accent) 45%,transparent)"></i>Due</span><span class="mono">${x.due}</span></div><div><span><i style="background:var(--muted)"></i>Completed</span><span class="mono">${x.done}</span></div><div><span><i style="background:var(--accent)"></i>Open load</span><span class="mono">${x.load}</span></div>`;
+      tip.hidden = false; tip.style.left = `${Math.min(c.width - 180, Math.max(8, r.left - c.left + r.width / 2 - 80))}px`; tip.style.top = `${r.top - c.top + 20}px`;
+    });
+    h.addEventListener('mouseleave', () => (tip.hidden = true));
+  });
+}
+
 function coreSvg() {
   const ps = S.projects, n = Math.max(ps.length, 1), cx = 160, R = 138, gap = 2.4;
   const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cx + r * Math.sin(a)]; };
@@ -94,54 +327,6 @@ function animateCore() {
   requestAnimationFrame(() => document.querySelectorAll('.core .arc').forEach((a) => { a.style.strokeDashoffset = a.dataset.target; }));
   document.querySelectorAll('.core .arc').forEach((a) => a.addEventListener('click', () => (location.hash = `#/p/${a.dataset.p}`)));
 }
-function taskLine(t) {
-  return `<div class="task-line">
-    <button class="check" data-done="${t.id}" aria-label="Mark ${esc(t.title)} done">${icon('check')}</button>
-    <div class="t"><b data-edit="${t.id}">${esc(t.title)}</b>
-      <small><i class="dot" style="background:${esc(t.projectColor)}"></i>${esc(t.projectName)} · ${esc(t.dueLabel)}${t.frequency !== 'One-time' ? ` · ${esc(t.frequency.toLowerCase())}` : ''}</small></div>
-    <span class="sev ${t.severity}">${t.severity}</span></div>`;
-}
-function overviewView() {
-  const a = S.agenda; const total = S.projects.reduce((s, p) => s + p.progress.total, 0);
-  const overall = total ? Math.round(S.projects.reduce((s, p) => s + p.progress.percent * p.progress.total, 0) / total) : 0;
-  const active = S.projects.filter((p) => p.status === 'Active').length;
-  const lane = (title, list, emptyMsg) => `<section class="lane panel"><header><h3>${title}</h3><span>${list.length}</span></header>
-    ${list.length ? list.slice(0, 8).map(taskLine).join('') : `<p class="empty">${emptyMsg}</p>`}
-    ${list.length > 8 ? `<p class="empty">+${list.length - 8} more</p>` : ''}</section>`;
-  return `
-  <section class="hero panel">
-    <div class="core">${coreSvg()}<div class="core-center"><strong class="num">${overall}<small>%</small></strong><span>across ${total} task${total === 1 ? '' : 's'}</span></div></div>
-    <div>
-      <p class="briefing" id="briefing">${esc(briefing())}</p>
-      <div class="stats">
-        <div class="stat crit"><b class="num">${a.overdue.length}</b><span>Overdue</span></div>
-        <div class="stat warn"><b class="num">${a.today.length}</b><span>Due today</span></div>
-        <div class="stat"><b class="num">${a.upcoming.length}</b><span>Next 7 days</span></div>
-        <div class="stat ok"><b class="num">${active}</b><span>Active projects</span></div>
-      </div>
-    </div>
-  </section>
-  <div class="lanes">
-    ${lane('Overdue', a.overdue, 'Nothing overdue.')}
-    ${lane('Due today', a.today, 'Nothing else due today.')}
-    ${lane('This week', a.upcoming, 'Add due dates to tasks to see what is coming up.')}
-  </div>
-  <div class="page-head"><h2>All projects</h2><button class="btn" data-action="add-project">${icon('plus')}Add project</button></div>
-  <div class="project-grid">${S.projects.map((p) => `
-    <article class="pcard panel" style="--pc:${esc(p.color)}" data-open="${p.id}" tabindex="0">
-      <h3>${esc(p.name)}</h3><small>${esc(p.category)} · ${esc(p.status)}</small>
-      <div class="bar"><i style="width:${p.progress.percent}%"></i></div>
-      <div class="meta"><span class="num">${p.progress.percent}%</span><span>${p.progress.done}/${p.progress.total} done${p.progress.overdue ? ` · <b style="color:var(--crit)">${p.progress.overdue} overdue</b>` : ''}</span></div>
-    </article>`).join('')}</div>`;
-}
-function briefing() {
-  const a = S.agenda, name = S.settings.owner_name || '', h = new Date().getHours();
-  const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  if (!S.tasks.length) return `${greet}${name ? `, ${name}` : ''}. ${S.projects.length} projects are loaded and waiting for tasks — open one, or say “add task … to …”.`;
-  if (!a.overdue.length && !a.today.length) return `${greet}${name ? `, ${name}` : ''}. Nothing is due today${a.upcoming.length ? `; ${a.upcoming.length} task${a.upcoming.length > 1 ? 's' : ''} coming up this week` : ''}.`;
-  const top = [...a.overdue, ...a.today][0];
-  return `${greet}${name ? `, ${name}` : ''}. ${a.overdue.length ? `${a.overdue.length} overdue, ` : ''}${a.today.length} due today. Start with “${top.title}” for ${top.projectName}.`;
-}
 
 // ------------------------------------------------------------ project page
 function projectView(id) {
@@ -155,7 +340,7 @@ function projectView(id) {
   return `
   <section class="proj-head panel" style="--pc:${esc(p.color)}">
     <div>
-      <h1>${esc(p.name)}</h1>
+      <h1><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</h1>
       <p>${p.description ? esc(p.description) : 'No description yet. Use Edit project to add goals and context.'}</p>
       <div class="facts">
         <div><span>Category</span> <b>${esc(p.category || '—')}</b></div>
@@ -324,16 +509,23 @@ async function markDone(id) {
   await load();
 }
 document.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-done],[data-edit],[data-open],[data-action],[data-tab]'); if (!el) return;
+  const el = e.target.closest('[data-done],[data-edit],[data-open],[data-action],[data-tab],[data-trend],[data-attn],[data-say],#orbBtn'); if (!el) return;
   try {
     if (el.dataset.done) return markDone(el.dataset.done);
     if (el.dataset.edit) { const t = S.tasks.find((x) => x.id === el.dataset.edit); return t && taskForm(t.projectId, t); }
     if (el.dataset.open) return (location.hash = `#/p/${el.dataset.open}`);
     if (el.dataset.tab) { projectTab = el.dataset.tab; play('click'); return render(); }
+    if (el.dataset.trend) { trendDays = +el.dataset.trend; store.set('sbk.trend', String(trendDays)); play('click'); return render(); }
+    if (el.dataset.attn) { attnTab = el.dataset.attn; play('click'); return render(); }
+    if (el.dataset.say) return runCommand(el.dataset.say);
+    if (el.id === 'orbBtn') { play('listen'); return listenOnce(); }
     const a = el.dataset.action;
     if (a === 'add-project') return projectForm();
     if (a === 'edit-project') return projectForm(S.projects.find((p) => p.id === el.dataset.id));
     if (a === 'add-task') return taskForm(el.dataset.id);
+    if (a === 'quick-task') return taskForm($('#jumpProject')?.value || route().id || S.projects[0]?.id);
+    if (a === 'dismiss') { insightDismissed = true; play('click'); return render(); }
+    if (a === 'briefing') return runCommand('briefing');
     if (a === 'test-alert') return api('/api/alerts/test', { method: 'POST' });
     if (a === 'read-all') { await api('/api/alerts/read-all', { method: 'POST' }); return load(); }
   } catch (err) { play('error'); toast({ title: 'Couldn’t save', message: err.message, severity: 'Critical' }); }
@@ -341,6 +533,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.open) location.hash = `#/p/${e.target.dataset.open}`; });
 document.addEventListener('change', async (e) => {
   const el = e.target;
+  if (el.id === 'jumpProject' && el.value) { location.hash = `#/p/${el.value}`; return; }
   if (el.dataset.field) {
     await api(`/api/tasks/${el.dataset.id}`, { method: 'PUT', body: { [el.dataset.field]: el.value } });
     play(el.dataset.field === 'status' && el.value === 'Done' ? 'done' : 'click'); return load();
@@ -423,7 +616,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ------------------------------------------------------------ boot
-function tick() { $('#clock').textContent = new Date().toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }); }
+function tick() { const d = new Date(); $('#clock span').textContent = `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; }
 async function boot() {
   hydrateIcons(); tick(); setInterval(tick, 15000);
   const wake = params.has('wake');
