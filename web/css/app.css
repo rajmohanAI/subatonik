@@ -457,3 +457,6 @@ td.num { white-space: nowrap; font: 500 12px var(--mono); }
 .proj-line { display: flex; align-items: center; gap: 6px; font-family: var(--font) !important; }
 .attn td .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
 .attn { table-layout: auto; }
+
+.voice-seg { margin: 8px 0 2px; }
+.voice-seg button { font-family: var(--font); font-size: 12px; padding: 4px 14px; }

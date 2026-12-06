@@ -93,7 +93,7 @@ export async function pull() {
   }
   if (byRange.Settings && !store.dirty.settings) {
     const s = {}; for (const [k, v] of (byRange.Settings || []).slice(1)) if (k) s[String(k).trim()] = typeof v === 'number' && v < 1 ? fracToTime(v) : String(v ?? '');
-    if (JSON.stringify(s) !== JSON.stringify(db.settings)) { db.settings = { ...db.settings, ...s }; changed = true; }
+    if (Object.entries(s).some(([k, v]) => String(db.settings[k] ?? '') !== v)) { db.settings = { ...db.settings, ...s }; changed = true; }
   }
 
   // tasks, one tab per project

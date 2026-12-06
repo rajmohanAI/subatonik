@@ -23,7 +23,7 @@ export const DEFAULT_RULES = [
 ];
 export const DEFAULT_SETTINGS = {
   owner_name: 'Raja', timezone: 'Asia/Kolkata', morning_briefing: '09:00', quiet_hours: '23:00-07:00',
-  daily_due_time: '18:00', weekly_due_day: 'Fri', monthly_due_day: '28',
+  daily_due_time: '18:00', weekly_due_day: 'Fri', monthly_due_day: '28', assistant_voice: 'male',
 };
 
 const now = () => new Date().toISOString();
@@ -48,6 +48,7 @@ class Store extends EventEmitter {
     this.db.alerts ??= []; this.db.sentAlerts ??= {}; this.db.devices ??= {}; this.db.meta ??= {};
     // ids of rows changed locally and not yet written to the sheet
     this.db.snoozes ??= {};
+    this.db.settings = { ...DEFAULT_SETTINGS, ...this.db.settings };
     // pending Google Sheets writes survive restarts and offline periods
     this.dirty = { projects: new Set(outbox?.projects || []), tasks: new Set(outbox?.tasks || []), deletedTasks: outbox?.deletedTasks || [],
       deletedProjects: outbox?.deletedProjects || [], idWrites: outbox?.idWrites || [], rules: !!outbox?.rules, settings: !!outbox?.settings };

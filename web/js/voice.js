@@ -49,15 +49,38 @@ export function startWake() {
 export function stop() { const m = mode; mode = 'off'; try { rec?.abort(); } catch {} rec = null; if (m !== 'off') handlers.end?.(); }
 export const voiceMode = () => mode;
 
+// Two assistant voices. Best matches first: Edge's natural Indian-English voices, then Windows, Chrome and Android voices.
+const VOICES = {
+  male: { names: [/prabhat/i, /ravi/i, /andrew|brian|guy|ryan|christopher|eric|roger|steffan/i, /google uk english male/i, /david|mark|george|daniel|james|alex/i, /\bmale\b/i],
+    pitch: 1.04, rate: 1.04, label: 'Male' },
+  female: { names: [/neerja/i, /heera/i, /aria|jenny|ava|emma|sonia|libby|michelle|natasha/i, /google uk english female|google us english/i, /zira|hazel|susan|samantha|karen|veena|moira/i, /\bfemale\b/i],
+    pitch: 1.08, rate: 1.0, label: 'Female' },
+};
+let gender = (() => { try { return localStorage.getItem('sbk.voice') || 'male'; } catch { return 'male'; } })();
 let voice = null;
 function pickVoice() {
-  const vs = speechSynthesis.getVoices();
-  voice = vs.find((v) => /en-(GB|IN)/.test(v.lang) && /male|ravi|george|daniel|ryan/i.test(v.name)) || vs.find((v) => /en-(GB|IN)/.test(v.lang)) || vs.find((v) => v.lang.startsWith('en')) || null;
+  const vs = speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+  const other = gender === 'male' ? VOICES.female.names : VOICES.male.names;
+  voice = null;
+  for (const re of VOICES[gender].names) {
+    const hits = vs.filter((v) => re.test(v.name) && !other.slice(0, 4).some((o) => o.test(v.name)));
+    if (hits.length) { voice = hits.find((v) => /en-IN/i.test(v.lang)) || hits.find((v) => /natural|online|neural/i.test(v.name)) || hits[0]; break; }
+  }
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+export const voiceGender = () => gender;
+export function voiceName() { return voice ? voice.name.replace(/^Microsoft |Online \(Natural\) - /g, '').replace(/\s*\(.*\)$/, '') : `default ${gender} voice`; }
+export function setVoiceGender(g) {
+  if (!VOICES[g]) return; gender = g;
+  try { localStorage.setItem('sbk.voice', g); } catch {}
+  if ('speechSynthesis' in window) pickVoice();
+}
 export function speak(text) {
   if (!('speechSynthesis' in window) || !text) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.rate = 1.03; u.pitch = 0.95;
+  const p = VOICES[gender];
+  const u = new SpeechSynthesisUtterance(text); if (voice) { u.voice = voice; u.lang = voice.lang; }
+  // without a matching voice, shift pitch so the two settings still sound different
+  u.rate = p.rate; u.pitch = voice ? p.pitch : (gender === 'male' ? 0.8 : 1.3);
   speechSynthesis.speak(u);
 }

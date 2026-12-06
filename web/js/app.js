@@ -1,6 +1,6 @@
 import { icon, hydrateIcons } from './icons.js';
 import { play, setSound, soundOn } from './sound.js';
-import { initVoice, listenOnce, startWake, stop as stopVoice, voiceMode, voiceSupported, speak } from './voice.js';
+import { initVoice, listenOnce, startWake, stop as stopVoice, voiceMode, voiceSupported, speak, setVoiceGender, voiceGender, voiceName } from './voice.js';
 
 // ------------------------------------------------------------ helpers
 const $ = (s, r = document) => r.querySelector(s);
@@ -32,7 +32,14 @@ async function api(path, opts = {}) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
   return res.json();
 }
-async function load() { S = await api('/api/state'); render(); }
+async function load() { S = await api('/api/state'); if (S.settings.assistant_voice && S.settings.assistant_voice !== voiceGender()) setVoiceGender(S.settings.assistant_voice); render(); }
+async function chooseVoice(g, announce = true) {
+  setVoiceGender(g); play('click');
+  document.querySelectorAll('[data-voice]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.voice === g)));
+  if (announce) speak(g === 'female' ? `Hi${S?.settings.owner_name ? ' ' + S.settings.owner_name : ''}, I'll be your voice from now on.` : `Hey${S?.settings.owner_name ? ' ' + S.settings.owner_name : ''}, I'm back on voice duty.`);
+  try { await api('/api/settings', { method: 'PUT', body: { assistant_voice: g } }); } catch {}
+  render();
+}
 
 // ------------------------------------------------------------ theme
 function setTheme(t) {
@@ -242,6 +249,7 @@ function assistantCard() {
   return `<section class="card panel assistant">
     <button class="orb" id="orbBtn" aria-label="Talk to Subatonik"></button>
     <h3>Subatonik assistant</h3><span class="kicker">Live insight · say “Subatonik…”</span>
+    <div class="seg voice-seg" role="group" aria-label="Assistant voice">${['male', 'female'].map((g) => `<button data-voice="${g}" aria-pressed="${voiceGender() === g}">${g === 'male' ? 'Male' : 'Female'}</button>`).join('')}</div>
     ${insightDismissed ? '<p class="insight">Insight dismissed. Ask me anything about your projects.</p>' : `<p class="insight">${esc(insight)}</p>${meta ? `<span class="meta">${meta}</span>` : ''}${lapse}`}
     <div class="toolbar">${urgent.length && !insightDismissed ? `<a class="btn primary sm" href="#/v/attention">Review ${urgent.length} task${urgent.length > 1 ? 's' : ''}</a><button class="btn ghost sm" data-action="dismiss">Dismiss</button>` : '<button class="btn primary sm" data-action="briefing">Play briefing</button>'}</div>
     <div class="chips">${['What’s overdue?', 'Briefing', 'How is Camoron going?'].map((c) => `<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -484,6 +492,7 @@ function themePicker() {
   openModal(`<form method="dialog"><h3>Appearance &amp; assistant</h3>
     <div class="theme-grid">${THEMES.map(([id, name, bg]) => `<button type="button" class="theme-opt" data-theme-pick="${id}" aria-pressed="${id === cur}"><div class="sw" style="background:${bg}"></div>${name}</button>`).join('')}</div>
     <div class="form" style="margin-top:20px">
+      <label class="full">Assistant voice<span class="seg voice-seg" style="justify-self:start">${['male', 'female'].map((g) => `<button type="button" data-voice="${g}" aria-pressed="${voiceGender() === g}">${g === 'male' ? 'Male' : 'Female'}</button>`).join('')}</span><small class="hint">Using: ${esc(voiceName())}</small></label>
       <label><span><input type="checkbox" name="sound" ${soundOn() ? 'checked' : ''}> Interface sounds</span></label>
       <label><span><input type="checkbox" name="wake" ${store.get('sbk.wake') === 'on' ? 'checked' : ''} ${voiceSupported ? '' : 'disabled'}> Always listen for “Subatonik”</span></label>
       <label><span><input type="checkbox" name="speakAlerts" ${store.get('sbk.speakAlerts', 'on') === 'on' ? 'checked' : ''}> Speak critical alerts aloud</span></label>
@@ -511,7 +520,7 @@ async function markDone(id) {
   await load();
 }
 document.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-done],[data-edit],[data-open],[data-action],[data-tab],[data-trend],[data-attn],[data-say],#orbBtn'); if (!el) return;
+  const el = e.target.closest('[data-done],[data-edit],[data-open],[data-action],[data-tab],[data-trend],[data-attn],[data-say],[data-voice],#orbBtn'); if (!el) return;
   try {
     if (el.dataset.done) return markDone(el.dataset.done);
     if (el.dataset.edit) { const t = S.tasks.find((x) => x.id === el.dataset.edit); return t && taskForm(t.projectId, t); }
@@ -520,6 +529,7 @@ document.addEventListener('click', async (e) => {
     if (el.dataset.trend) { trendDays = +el.dataset.trend; store.set('sbk.trend', String(trendDays)); play('click'); return render(); }
     if (el.dataset.attn) { attnTab = el.dataset.attn; play('click'); return render(); }
     if (el.dataset.say) return runCommand(el.dataset.say);
+    if (el.dataset.voice) return chooseVoice(el.dataset.voice);
     if (el.id === 'orbBtn') { play('listen'); return listenOnce(); }
     const a = el.dataset.action;
     if (a === 'add-project') return projectForm();
@@ -592,8 +602,10 @@ async function runCommand(text) {
   const hud = $('#voiceHud'); hud.hidden = false; $('#voiceText').textContent = `“${text}”`;
   try {
     const r = await api('/api/assistant', { method: 'POST', body: { text } });
+    if (r.voice && r.voice !== voiceGender()) setVoiceGender(r.voice);
     $('#voiceText').textContent = r.speech; speak(r.speech);
     const a = r.action;
+    if (a?.type === 'voice') setVoiceGender(a.voice);
     if (a?.type === 'theme') setTheme(a.theme);
     if (a?.type === 'project') location.hash = `#/p/${a.id}`;
     if (a?.type === 'view') location.hash = a.view === 'alerts' ? '#/alerts' : '#/';

@@ -50,12 +50,25 @@ function parseWhen(text) {
 const list = (items, n = 3) => items.slice(0, n).map((t) => `${t.title} for ${t.projectName}`).join('; ');
 
 export async function handleCommand(raw) {
+  const r = await route(raw);
+  return { ...r, voice: store.db.settings.assistant_voice || 'male' };
+}
+
+async function route(raw) {
   const text = norm(raw).replace(/^(hey |ok |okay )?(subatonik|subatomic|suba tonic|sabatonik)\b ?/, '');
   const say = (speech, extra = {}) => ({ speech, ...extra });
   if (!text) return say('Yes? I am listening.');
 
   if (/\b(help|what can you do)\b/.test(text))
-    return say('You can say: briefing. What is overdue. Open Camoron. Add task design logo to WeftonCopper, high, due tomorrow. Mark design logo done. How is Saarm going. Switch theme to clay. Sync now.');
+    return say('You can say: briefing. Switch to female voice. What is overdue. Open Camoron. Add task design logo to WeftonCopper, high, due tomorrow. Mark design logo done. How is Saarm going. Switch theme to clay. Sync now.');
+
+  const v = text.match(/\b(male|female|man|woman|boy|girl|guy|lady)\b.*\bvoice\b|\bvoice\b.*\b(male|female|man|woman|boy|girl|guy|lady)\b|\b(switch|change|toggle) (your )?voice\b/);
+  if (v) {
+    const word = v[1] || v[2];
+    const want = word ? (/^(female|woman|girl|lady)$/.test(word) ? 'female' : 'male') : (store.db.settings.assistant_voice === 'female' ? 'male' : 'female');
+    store.updateSettings({ assistant_voice: want });
+    return say(want === 'female' ? 'Switched to my female voice.' : 'Switched to my male voice.', { action: { type: 'voice', voice: want } });
+  }
 
   if (/\b(sync|refresh)\b/.test(text)) { await syncNow(); return say('Sync complete.', { action: { type: 'refresh' } }); }
 

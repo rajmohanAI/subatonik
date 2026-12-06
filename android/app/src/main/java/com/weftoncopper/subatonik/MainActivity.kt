@@ -57,7 +57,33 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })
     }
 
-    override fun onInit(status: Int) { if (status == TextToSpeech.SUCCESS) tts?.language = Locale("en", "IN") }
+    private var gender = "male"
+
+    override fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) return
+        tts?.language = Locale("en", "IN")
+        gender = getSharedPreferences("subatonik", MODE_PRIVATE).getString("voice", "male") ?: "male"
+        applyVoice(gender)
+    }
+
+    /**
+     * Picks a male or female voice from the phone's text-to-speech engine.
+     * Google TTS names: en-IN "end" is male; "ahp", "cxx", "ene" are female; en-US/GB codes below.
+     */
+    private fun applyVoice(g: String) {
+        val engine = tts ?: return
+        gender = g
+        getSharedPreferences("subatonik", MODE_PRIVATE).edit().putString("voice", g).apply()
+        val maleCodes = listOf("en-in-x-end", "en-us-x-iom", "en-us-x-tpd", "en-gb-x-gbb", "en-gb-x-gbd", "en-gb-x-rjs", "en-au-x-aub", "en-au-x-aud")
+        val femaleCodes = listOf("en-in-x-ahp", "en-in-x-cxx", "en-in-x-ene", "en-us-x-iol", "en-us-x-sfg", "en-us-x-tpc", "en-gb-x-gba", "en-gb-x-gbc", "en-au-x-afh")
+        val wanted = if (g == "female") femaleCodes else maleCodes
+        val voices = (try { engine.voices?.filter { it.locale.language == "en" && !it.isNetworkConnectionRequired } } catch (_: Exception) { null }).orEmpty()
+        val match = wanted.firstNotNullOfOrNull { code -> voices.firstOrNull { it.name.lowercase().startsWith(code) } }
+            ?: voices.firstOrNull { it.name.lowercase().contains(if (g == "female") "female" else "#male") }
+        if (match != null) { engine.voice = match; engine.setPitch(if (g == "female") 1.05f else 1.0f) }
+        else engine.setPitch(if (g == "female") 1.25f else 0.8f) // no gendered voice installed: shift pitch instead
+        engine.setSpeechRate(1.03f)
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -128,6 +154,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val reply = try { Server.post(this, "/api/assistant", JSONObject().put("text", text)) } catch (e: Exception) { JSONObject().put("speech", "I can't reach the laptop right now.") }
             runOnUiThread {
                 val speech = reply.optString("speech")
+                reply.optString("voice").takeIf { it == "male" || it == "female" }?.let { if (it != gender) applyVoice(it) }
                 Toast.makeText(this, speech, Toast.LENGTH_LONG).show()
                 tts?.speak(speech, TextToSpeech.QUEUE_FLUSH, null, "reply")
                 val a = reply.optJSONObject("action")

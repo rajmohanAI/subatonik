@@ -47,7 +47,7 @@ for row in [["owner_name","Raja","Used by the voice assistant"],["timezone","Asi
             ["morning_briefing","09:00","Daily digest pushed to all devices (HH:MM)"],
             ["quiet_hours","23:00-07:00","No sounds/alerts except Critical"],
             ["daily_due_time","18:00","Default due time for Daily tasks without a Due Date"],
-            ["weekly_due_day","Fri","Default day for Weekly tasks"],["monthly_due_day","28","Default day of month for Monthly tasks"]]:
+            ["weekly_due_day","Fri","Default day for Weekly tasks"],["monthly_due_day","28","Default day of month for Monthly tasks"],["assistant_voice","male","Assistant voice: male or female"]]:
     s.append(row)
 
 for name, _ in PROJECTS:

@@ -108,7 +108,12 @@ Click the mic (or press `/` to type). To have the dashboard listen all the time 
 | "How is Camoron going" | Progress, done/total, overdue count |
 | "Open Saarm" / "Open alerts" | Navigates |
 | "Switch theme to clay" | Changes the theme |
+| "Switch to female voice" / "Use your male voice" / "Change voice" | Switches the assistant's voice |
 | "Sync now" | Forces a Google Sheets sync |
+
+**Two voices.** The assistant has a young male voice (the default) and a female voice. You can switch with the Male/Female toggle on the assistant card, in the palette menu, by voice, or by setting `assistant_voice` to `male` or `female` in the sheet's Settings tab. The choice is shared by the laptop, other browsers and the phone app.
+- On Windows (Edge), it uses the Indian-English natural voices *Prabhat* (male) and *Neerja* (female) when available. Otherwise it falls back to *Ravi*/*Heera*, then *David*/*Zira*.
+- On Android, it uses Google's speech voices (for example en-IN "end" for male, "ene" for female). If the voices are missing, install them in Settings → Text-to-speech → Google → Install voice data → English (India).
 
 ## 6. Reminders
 

@@ -39,8 +39,8 @@ function state() {
 const ok = (res, v) => (v ? res.json(v) : res.status(404).json({ error: 'Not found' }));
 
 app.get('/api/state', (_q, res) => res.json(state()));
-app.get('/api/agenda', (_q, res) => res.json({ ...agenda(), briefing: briefingText(), unread: store.db.alerts.filter((a) => !a.read).length }));
-app.get('/api/briefing', (_q, res) => res.json({ speech: briefingText() }));
+app.get('/api/agenda', (_q, res) => res.json({ ...agenda(), briefing: briefingText(), voice: store.db.settings.assistant_voice || 'male', unread: store.db.alerts.filter((a) => !a.read).length }));
+app.get('/api/briefing', (_q, res) => res.json({ speech: briefingText(), voice: store.db.settings.assistant_voice || 'male' }));
 
 app.post('/api/projects', (q, res) => res.json(store.createProject(q.body)));
 app.put('/api/projects/:id', (q, res) => ok(res, store.updateProject(q.params.id, q.body)));
