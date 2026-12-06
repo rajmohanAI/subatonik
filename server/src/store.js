@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { config, FREQUENCIES, SEVERITIES, STATUSES } from './config.js';
 import { fmtLocal, normDateCell } from './schedule.js';
 
-const DB_FILE = path.join(config.dataDir, 'db.json');
+import { openBackend } from './db.js';
 
 const SEED_PROJECTS = [
   ['WeftonCopper', 'Fashion Brand'], ['Camoron', 'Mobile Apps'], ['Carowsle', 'Mobile Apps'], ['Lazyposter', 'Mobile Apps'],
@@ -42,17 +42,38 @@ function seed() {
 class Store extends EventEmitter {
   constructor() {
     super();
-    fs.mkdirSync(config.dataDir, { recursive: true });
-    this.db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) : seed();
+    this.backend = openBackend(config.dataDir);
+    this.db = this.backend.isEmpty() ? seed() : this.backend.load();
+    const outbox = this.db.outbox; delete this.db.outbox; delete this.db.completions;
     this.db.alerts ??= []; this.db.sentAlerts ??= {}; this.db.devices ??= {}; this.db.meta ??= {};
     // ids of rows changed locally and not yet written to the sheet
-    this.dirty = { projects: new Set(), tasks: new Set(), deletedTasks: [], deletedProjects: [], idWrites: [], rules: false, settings: false };
-    this.save();
+    this.db.snoozes ??= {};
+    // pending Google Sheets writes survive restarts and offline periods
+    this.dirty = { projects: new Set(outbox?.projects || []), tasks: new Set(outbox?.tasks || []), deletedTasks: outbox?.deletedTasks || [],
+      deletedProjects: outbox?.deletedProjects || [], idWrites: outbox?.idWrites || [], rules: !!outbox?.rules, settings: !!outbox?.settings };
+    this.flush();
+    this.backupDaily();
   }
-  save() {
+  save() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 150); }
+  flush() {
     clearTimeout(this._t);
-    this._t = setTimeout(() => fs.writeFileSync(DB_FILE, JSON.stringify(this.db, null, 2)), 200);
+    const d = this.dirty;
+    try { this.backend.save(this.db, { projects: [...d.projects], tasks: [...d.tasks], deletedTasks: d.deletedTasks, deletedProjects: d.deletedProjects, idWrites: d.idWrites, rules: d.rules, settings: d.settings }); }
+    catch (e) { console.error('[db] save failed:', e.message); }
   }
+  /** Keeps 7 daily copies of the database in data/backups. */
+  backupDaily() {
+    const dir = path.join(config.dataDir, 'backups'); fs.mkdirSync(dir, { recursive: true });
+    const name = `subatonik-${new Date().toISOString().slice(0, 10)}.${this.backend.kind === 'sqlite' ? 'db' : 'json'}`;
+    const target = path.join(dir, name);
+    try { if (!fs.existsSync(target)) this.backend.backup(target); } catch (e) { console.error('[db] backup failed:', e.message); }
+    for (const f of fs.readdirSync(dir).filter((f) => f.startsWith('subatonik-')).sort().reverse().slice(7)) fs.rmSync(path.join(dir, f), { force: true });
+    clearTimeout(this._bk); this._bk = setTimeout(() => this.backupDaily(), 6 * 36e5).unref?.();
+  }
+  logCompletion(t, source = 'app') {
+    this.backend.addCompletion({ taskId: t.id, projectId: t.projectId, title: t.title, frequency: t.frequency, severity: t.severity, doneAt: new Date().toISOString(), source });
+  }
+  completions(days) { return this.backend.completions(days); }
   changed(kind, payload) { this.save(); this.emit('change', { kind, ...payload }); }
 
   // ---------- ids
@@ -101,7 +122,7 @@ class Store extends EventEmitter {
     Object.assign(t, clean(data), { id, projectId: t.projectId });
     // completing a recurring task logs Last Done and re-opens it for the next cycle
     if (t.status === 'Done' && !wasDone) {
-      t.lastDone = fmtLocal(new Date()); t.progress = 100;
+      t.lastDone = fmtLocal(new Date()); t.progress = 100; this.logCompletion(t);
       if (t.frequency && t.frequency !== 'One-time') { t.status = 'Not Started'; t.progress = 0; t.dueDate = ''; }
     }
     normalizeTask(t); t.updatedAt = now();

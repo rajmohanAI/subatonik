@@ -11,7 +11,7 @@ function Test-Up { try { Invoke-RestMethod "$Url/api/briefing" -TimeoutSec 2 | O
 
 if (-not (Test-Up)) {
   New-Item -ItemType Directory -Force (Join-Path $Server 'data') | Out-Null
-  Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'node src\index.js >> data\server.log 2>&1' -WorkingDirectory $Server -WindowStyle Hidden
+  Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'node --disable-warning=ExperimentalWarning src\index.js >> data\server.log 2>&1' -WorkingDirectory $Server -WindowStyle Hidden
   for ($i = 0; $i -lt 40 -and -not (Test-Up); $i++) { Start-Sleep -Milliseconds 500 }
 }
 if ($NoWindow) { return }

@@ -60,7 +60,15 @@ How sync works:
 - A row you type into a project tab gets an ID written back automatically. A row you delete in the sheet is deleted in the app.
 - When you add a project in the app or in the Projects tab, Subatonik creates its task tab.
 - When you delete a project in the app, its task tab stays in the sheet. That way nothing is lost; you can delete the tab yourself.
-- Until the key is in place, everything still works locally and is saved in `server\data\db.json`.
+- Until the key is in place, or whenever the internet is down, everything still works from the local database. Changes are queued and sent to the sheet when the connection returns.
+
+### Local database (SQLite)
+- All data lives on the laptop in **`server\data\subatonik.db`**. This is a SQLite file: open source, with no database server to run. It uses the SQLite built into Node.js 22.13+, so there's nothing extra to install.
+- The database is the working copy, and Google Sheets is kept in step with it in both directions. Subatonik works fully offline.
+- Tables: `projects`, `tasks`, `rules`, `settings`, `alerts`, `completions` (every task completion ever logged; it drives the charts and future streaks) and `kv` (the reminder log, snoozes and the queue of pending sheet writes).
+- **Backups:** Subatonik makes one copy per day in `server\data\backups` and keeps the last 7. To restore, stop Subatonik, copy a backup over `subatonik.db`, and start it again.
+- If you used an earlier version, your data is moved from `db.json` into SQLite automatically the first time it starts.
+- You can browse the data with the free [DB Browser for SQLite](https://sqlitebrowser.org/).
 
 ## 3. Use it from other devices
 
@@ -119,7 +127,16 @@ You asked which add-ons would let me push the motion and visuals further. These 
 - **Canva connector** (already connected in your account). It can produce a branded app icon, splash screen and Play-Store-style graphics.
 - If you want richer motion in a later version: **Lottie** (`lottie-web`) for animated icons and the wake animation, and **GSAP** for orchestrated transitions. Both can be added to `web/` without a build step.
 
-## 8. Development
+## 8. AI features later (optional, free)
+
+A vector database **isn't needed yet**. The data is small and structured (numbers, dates, short text). A local model can answer questions like "what slipped this month?" more accurately by running SQL against `subatonik.db` than by searching vectors.
+
+If you later want Subatonik to search long notes or documents (meeting notes, briefs, chapters):
+- **LLM:** [Ollama](https://ollama.com) running a small free model such as Llama 3.2 3B or Qwen 2.5 3B on the laptop. It's offline and costs nothing.
+- **Embeddings:** `nomic-embed-text`, also through Ollama.
+- **Vector search:** [sqlite-vec](https://github.com/asg017/sqlite-vec), an open-source SQLite extension (MIT/Apache). The vectors go into the same `subatonik.db`, so there's no second database to run or keep in sync.
+
+## 9. Development
 
 ```bash
 cd server && npm install && npm start     # http://localhost:8080

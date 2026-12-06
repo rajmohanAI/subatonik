@@ -80,5 +80,30 @@ const d = store.createTask('P001', { title: 'Post reel', frequency: 'Daily' });
 store.updateTask(d.id, { status: 'Done' });
 assert.equal(store.task(d.id).status, 'Not Started'); assert.ok(store.task(d.id).lastDone);
 
-console.log('sync tests passed');
+// 10. SQLite: everything survives a restart, including the offline outbox and completion history
+const { openBackend } = await import('../src/db.js');
+store.createTask('P003', { title: 'Queued while offline' });       // not pushed yet -> outbox
+store.flush();
+const re = openBackend(tmp); const loaded = re.load();
+assert.equal(re.kind, 'sqlite');
+assert.equal(loaded.tasks.length, store.db.tasks.length);
+assert.equal(loaded.projects.length, store.db.projects.length);
+assert.ok(loaded.outbox.tasks.length >= 1, 'pending sheet writes are persisted');
+assert.ok(re.completions(30).some((c) => c.title === 'Post reel'), 'completion history is logged');
+
+// 11. completion made in the sheet is logged too
+const r2 = store.db.tasks.find((x) => x.title === 'Release beta') || store.createTask('P002', { title: 'Sheet-done task' });
+await push(); const tab = store.project(r2.projectId).tab; const row = tabs[tab].findIndex((r) => r[0] === r2.id);
+tabs[tab][row][5] = 'Done'; await pull();
+assert.ok(store.completions(1).some((c) => c.taskId === r2.id), 'sheet completion logged');
+
+// 12. migration from the old db.json
+const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sbk-mig-'));
+fs.writeFileSync(path.join(tmp2, 'db.json'), JSON.stringify({ projects: [{ id: 'P001', name: 'Old' }], tasks: [{ id: 'T0001', projectId: 'P001', title: 'Old task', lastDone: '2026-12-01 10:00' }], rules: [], settings: { owner_name: 'Raja' }, alerts: [] }));
+const mig = openBackend(tmp2); const m = mig.load();
+assert.equal(m.tasks[0].title, 'Old task'); assert.equal(m.settings.owner_name, 'Raja');
+assert.ok(!fs.existsSync(path.join(tmp2, 'db.json')), 'db.json renamed after migration');
+assert.equal(mig.completions(3650).length, 1);
+
+console.log('sync + sqlite tests passed');
 process.exit(0);

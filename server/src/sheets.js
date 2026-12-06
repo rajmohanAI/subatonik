@@ -116,7 +116,11 @@ export async function pull() {
         const local = store.task(st.id);
         if (!local) { db.tasks.push({ ...strip(st), id: st.id, projectId: p.id, updatedAt: st.updatedAt || iso() }); changed = true; continue; }
         if (store.dirty.tasks.has(st.id)) continue;
-        if (!same(local, st, FIELDS_T)) { Object.assign(local, strip(st), { updatedAt: iso() }); changed = true; }
+        if (!same(local, st, FIELDS_T)) {
+          const completedInSheet = (st.status === 'Done' && local.status !== 'Done') || (st.lastDone && st.lastDone !== local.lastDone);
+          Object.assign(local, strip(st), { updatedAt: iso() }); changed = true;
+          if (completedInSheet) store.logCompletion(local, 'sheet');
+        }
       }
       for (const t of db.tasks.filter((t) => t.projectId === p.id)) {
         if (!seen.has(t.id) && !store.dirty.tasks.has(t.id) && !pendingDeletes.has(t.id)) { db.tasks = db.tasks.filter((x) => x.id !== t.id); changed = true; }

@@ -31,6 +31,7 @@ function state() {
     projects: store.db.projects.map((p) => ({ ...p, progress: projectProgress(p.id) })),
     tasks: store.db.tasks.map((t) => ({ ...enrich(t, now), snoozedUntil: store.db.snoozes?.[t.id] || null })),
     rules: store.db.rules, settings: store.db.settings, sync: syncState, agenda: agenda(now),
+    completions: store.completions(120), storage: store.backend.kind,
     alerts: store.db.alerts.slice(0, 60), unread: store.db.alerts.filter((a) => !a.read).length,
     server: { hostname: os.hostname(), addresses: lanAddresses(), port: config.port, httpsPort: config.httpsPort, sheetId: config.sheetId, time: now.toISOString() },
   };
@@ -103,5 +104,7 @@ await initSheets();
 startSync();
 startReminders();
 
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { store.flush(); process.exit(0); });
+
 const addrs = lanAddresses();
-console.log(`\n  SUBATONIK is online\n  Local:    http://localhost:${config.port}\n${addrs.map((a) => `  Network:  http://${a}:${config.port}   (voice: https://${a}:${config.httpsPort})`).join('\n')}\n  Sheets:   ${syncState.status}\n`);
+console.log(`\n  SUBATONIK is online\n  Local:    http://localhost:${config.port}\n${addrs.map((a) => `  Network:  http://${a}:${config.port}   (voice: https://${a}:${config.httpsPort})`).join('\n')}\n  Storage:  ${store.backend.kind === 'sqlite' ? store.backend.file : 'data/db.json (Node.js without SQLite)'}\n  Sheets:   ${syncState.status}\n`);

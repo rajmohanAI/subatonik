@@ -60,7 +60,9 @@ function renderChrome() {
   const card = $('#syncCard'); card.dataset.s = S.sync.enabled ? S.sync.status : 'local';
   $('#syncTitle').textContent = S.sync.enabled ? (S.sync.status === 'error' ? 'SYNC ERROR' : 'SHEETS SYNCED') : 'LOCAL ONLY';
   $('#syncAgo').textContent = S.sync.lastPull ? ago(S.sync.lastPull) + ' ago' : '';
-  $('#syncNote').textContent = S.sync.error ? S.sync.error.slice(0, 40) : S.sync.enabled ? 'Two-way with Google Sheets' : 'Add the Google key to sync';
+  const store_ = S.storage === 'sqlite' ? 'Saved in SQLite' : 'Saved locally';
+  $('#syncNote').textContent = S.sync.error ? S.sync.error.slice(0, 40) : S.sync.enabled ? `${store_} · two-way with Sheets` : `${store_} · Sheets off`;
+  $('#syncCard').title = S.sync.error || '';
   const link = $('#sheetLink'); link.hidden = !S.server.sheetId; if (S.server.sheetId) link.href = `https://docs.google.com/spreadsheets/d/${S.server.sheetId}/edit`;
   const b = $('#unreadBadge'); b.hidden = !S.unread; b.textContent = S.unread > 99 ? '99+' : S.unread;
   $('#navUnread').textContent = S.unread || '';
@@ -111,7 +113,7 @@ function kpis() {
   const total = S.projects.reduce((s, p) => s + p.progress.total, 0);
   const overall = total ? Math.round(S.projects.reduce((s, p) => s + p.progress.percent * p.progress.total, 0) / total) : 0;
   const weekAgo = Date.now() - 7 * DAY;
-  const doneWeek = S.tasks.filter((t) => t.lastDone && new Date(t.lastDone.replace(' ', 'T')) >= weekAgo).length;
+  const doneWeek = (S.completions || []).filter((c) => new Date(c.doneAt) >= weekAgo).length;
   const crit = open.filter((t) => t.severity === 'Critical').length;
   const k = (icon_, label, value, pill) => `<div class="kpi"><span>${icon(icon_)}${label}</span><div><b class="num">${value}</b>${pill || ''}</div></div>`;
   return `<section class="kpis">
@@ -130,8 +132,8 @@ function trendCard() {
   const due = {}, done = {};
   for (const t of S.tasks) {
     if (t.nextDue && !t.cycleDone && t.status !== 'Done') { const k = key(new Date(t.nextDue)); due[k] = (due[k] || 0) + 1; }
-    if (t.lastDone) { const k = key(new Date(t.lastDone.replace(' ', 'T'))); done[k] = (done[k] || 0) + 1; }
   }
+  for (const c of S.completions || []) { const k = key(new Date(c.doneAt)); done[k] = (done[k] || 0) + 1; }
   const series = days.map((d) => ({ d, due: due[key(d)] || 0, done: done[key(d)] || 0 }));
   const sumDue = series.reduce((s, x) => s + x.due, 0), sumDone = series.reduce((s, x) => s + x.done, 0);
   const W = 720, H = 190, padB = 22, max = Math.max(3, ...series.map((x) => x.due));

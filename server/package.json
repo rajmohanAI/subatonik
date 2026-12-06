@@ -4,9 +4,9 @@
   "description": "Subatonik progress dashboard server",
   "main": "src/index.js",
   "scripts": {
-    "start": "node src/index.js",
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node test/sync.test.js"
+    "test": "node --disable-warning=ExperimentalWarning test/sync.test.js"
   },
   "keywords": [],
   "author": "",
@@ -18,5 +18,8 @@
     "selfsigned": "^5.5.0",
     "ws": "^8.23.1"
   },
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  }
 }
