@@ -3,6 +3,7 @@
 //  - The sheet is re-read every SYNC_INTERVAL_SEC; rows edited there flow into the app.
 //  - Rows are matched by the ID column. Rows added in the sheet without an ID get one.
 import fs from 'node:fs';
+import path from 'node:path';
 import { google } from 'googleapis';
 import { config, PROJECT_COLS, TASK_COLS, RULE_COLS, SETTING_COLS, PROJECT_MAP, TASK_MAP, RULE_MAP } from './config.js';
 import { store, normalizeTask, sheetTabName } from './store.js';
@@ -20,7 +21,14 @@ export function useApi(fake) { api = fake; syncState.enabled = true; }
 
 export async function initSheets() {
   if (!config.sheetId) { syncState.status = 'local only (no SHEET_ID)'; return false; }
-  if (!fs.existsSync(config.credentials)) { syncState.status = `local only (missing ${config.credentials})`; return false; }
+  if (!fs.existsSync(config.credentials)) {
+    // Accept a key saved under another name (e.g. "service-account.json.json" when Windows hides extensions)
+    const dir = path.dirname(config.credentials);
+    const found = fs.existsSync(dir) && fs.readdirSync(dir).find((f) => /\.json$/i.test(f) && /"type"\s*:\s*"service_account"/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+    if (!found) { syncState.status = `local only (missing ${config.credentials})`; return false; }
+    console.log(`[sheets] using key file ${found}`);
+    config.credentials = path.join(dir, found);
+  }
   const auth = new google.auth.GoogleAuth({ keyFile: config.credentials, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
   api = google.sheets({ version: 'v4', auth });
   syncState.enabled = true; syncState.status = 'connecting';
