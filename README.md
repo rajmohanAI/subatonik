@@ -33,7 +33,7 @@ Subatonik is a progress dashboard and voice assistant for all Wefton Copper proj
 
 At every sign-in, Subatonik starts in the background and opens as an app window (Edge or Chrome, with no tabs). It plays a short start-up sequence and speaks your briefing. Example: "Good morning, Raja. 2 tasks are overdue…".
 
-Manual control: `Start-Subatonik.cmd`, `scripts\windows\stop.ps1`, `scripts\windows\uninstall.ps1`.
+Manual control: double-click `Start-Subatonik.cmd`, `Stop-Subatonik.cmd` or `Restart-Subatonik.cmd`. To uninstall, run `powershell -ExecutionPolicy Bypass -File scripts\windows\uninstall.ps1`.
 
 ## 2. Connect Google Sheets (one-time, about 5 minutes)
 
